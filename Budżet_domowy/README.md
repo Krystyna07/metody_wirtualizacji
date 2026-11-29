@@ -318,6 +318,3 @@ Podczas prac nad projektem wspomagano się narzędziami AI (asystent kodowania) 
 - **Konfiguracja konteneryzacji i orkiestracji:** dopracowanie konfiguracji `docker-compose.yml` (jawna sieć `budget_network`, healthchecki i warunki `depends_on`), przygotowanie odizolowanego środowiska testowego `docker-compose.test.yml` oraz manifestów Kubernetes (`k8s/*.yaml`).
 - **Testy automatyczne i izolacja:** przygotowanie zestawu testów `pytest` pokrywających CRUD, przypadki błędów (`400`, `404`), audyt historii zmian oraz pełną izolację testów (osobny stos z bazą `tmpfs` oraz `TestClient` z tymczasową bazą i `FakeRedis`), dzięki czemu uruchomienie testów nie wpływa na działającą aplikację klienta.
 - **Dokumentacja:** uporządkowanie i uzupełnienie pliku `README.md` (architektura, endpointy, przepływ JSON, instrukcje uruchomienia i testowania).
-
-Wszystkie wygenerowane propozycje były weryfikowane pod kątem zgodności z wymaganiami przedmiotu, uruchamiane w kontenerach Docker/Kubernetes oraz sprawdzane testami automatycznymi i ręcznie w przeglądarce.
-
