@@ -57,7 +57,7 @@
             {% for cat in categories %}
             <tr>
                 <td><strong>{{ cat.name }}</strong></td>
-                <td>{{ cat.type }}</td>
+                <td>{{ 'wpływy' if cat.type == 'income' else 'wydatki' if cat.type == 'expense' else cat.type }}</td>
                 <td>{{ cat.limit }} zł</td>
                 <td>{{ cat.spent }} zł</td>
                 <td>

@@ -1,0 +1,73 @@
+name: budzet_domowy_test
+
+services:
+  test_database:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_DB: budget_test_db
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - budget_test_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_user -d budget_test_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  test_redis:
+    image: redis:7-alpine
+    networks:
+      - budget_test_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  test_backend:
+    build:
+      context: ./backend
+    environment:
+      - DB_HOST=test_database
+      - DB_PORT=5432
+      - DB_USER=test_user
+      - DB_PASSWORD=test_password
+      - DB_NAME=budget_test_db
+      - REDIS_HOST=test_redis
+      - REDIS_PORT=6379
+    expose:
+      - "8000"
+    networks:
+      - budget_test_network
+    depends_on:
+      test_database:
+        condition: service_healthy
+      test_redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  tests:
+    build:
+      context: ./backend
+    command: ["pytest", "-v"]
+    environment:
+      - TEST_MODE=external
+      - API_BASE_URL=http://test_backend:8000
+    networks:
+      - budget_test_network
+    depends_on:
+      test_backend:
+        condition: service_healthy
+
+networks:
+  budget_test_network:
+    driver: bridge

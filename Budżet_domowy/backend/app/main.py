@@ -50,7 +50,8 @@ INSTANCE_ID = os.getenv("HOSTNAME", "unknown")
 
 REDIS_HOST = os.getenv("REDIS_HOST", "redis")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
-r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, decode_responses=True)
+REDIS_DB = int(os.getenv("REDIS_DB", 0))
+r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB, decode_responses=True)
 
 
 def normalize_endpoint(request: Request) -> str:
