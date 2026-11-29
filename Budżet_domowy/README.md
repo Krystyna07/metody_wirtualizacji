@@ -121,6 +121,7 @@ W tym trybie [conftest.py](./backend/tests/conftest.py):
 - tworzy tymczasową bazę `budget_test_<losowe_id>` inicjalizowaną schematem z `init.sql` i **automatycznie ją usuwa** (`DROP DATABASE ... WITH (FORCE)`) po zakończeniu testów,
 - używa wbudowanego `FakeRedis` w pamięci procesu zamiast produkcyjnego Redisa.
 
+
 > **Zabezpieczenie:** `conftest.py` blokuje przypadkowe uruchomienie trybu zewnętrznego przeciwko hostom produkcyjnym (`localhost`, `127.0.0.1`, `backend`, `nginx`).
 
 ---

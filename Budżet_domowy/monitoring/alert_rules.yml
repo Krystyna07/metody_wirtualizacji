@@ -1,0 +1,88 @@
+groups:
+  - name: reguly_alertow_budzet_domowy
+    rules:
+      - alert: BrakDostepuDoBackendu
+        expr: up{job="budget_backend"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Brak połączenia z backendem Budżet domowy"
+          description: "Prometheus nie pobiera metryk /metrics z instancji {{ $labels.instance }} dłużej niż 15 sekund."
+
+      - alert: BrakDostepuDoFrontendu
+        expr: up{job="budget_frontend"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Brak połączenia z frontendem Budżet domowy"
+          description: "Prometheus nie pobiera metryk /metrics z frontendu dłużej niż 15 sekund."
+
+      - alert: WysokiOdsetekBledow5xxBackend
+        expr: |
+          sum(rate(http_requests_total{status_code=~"5.."}[1m]))
+          /
+          clamp_min(sum(rate(http_requests_total[1m])), 0.001) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Wysoki odsetek błędów 5xx na backendzie (> 5%)"
+          description: "Udział odpowiedzi 5xx z backendu przekroczył 5% w ciągu ostatniej minuty."
+
+      - alert: WysokiOdsetekBledow5xxFrontend
+        expr: |
+          sum(rate(frontend_http_requests_total{status_code=~"5.."}[1m]))
+          /
+          clamp_min(sum(rate(frontend_http_requests_total[1m])), 0.001) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Wysoki odsetek błędów 5xx na frontendzie (> 5%)"
+          description: "Udział odpowiedzi 5xx z frontendu przekroczył 5% w ciągu ostatniej minuty."
+
+      - alert: BledyKomunikacjiFrontendBackend
+        expr: sum(rate(frontend_backend_calls_total{outcome!="ok"}[1m])) > 0.2
+        for: 20s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Błędy podczas wywołań backendu przez frontend"
+          description: "Frontend notuje błędy HTTP lub błędy sieciowe w komunikacji z backendem."
+
+      - alert: WolneZapytaniaBackendP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, endpoint) (rate(http_request_duration_seconds_bucket[1m]))
+          ) > 1.0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Wolne odpowiedzi backendu (p95 > 1s)"
+          description: "95. percentyl czasu odpowiedzi na ścieżce {{ $labels.endpoint }} przekroczył 1 sekundę."
+
+      - alert: WolneZapytaniaFrontendP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, route) (rate(frontend_http_request_duration_seconds_bucket[1m]))
+          ) > 1.0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Wolne odpowiedzi frontendu (p95 > 1s)"
+          description: "95. percentyl czasu odpowiedzi na trasie {{ $labels.route }} przekroczył 1 sekundę."
+
+      - alert: WykrytoWysokaTransakcje
+        expr: increase(budget_high_value_alerts_total[1m]) > 0
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Wykryto wysoką transakcję (> 1000 PLN)"
+          description: "W systemie zarejestrowano transakcję o kwocie powyżej 1000 PLN."
