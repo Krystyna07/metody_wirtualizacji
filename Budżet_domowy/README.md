@@ -125,7 +125,6 @@ W tym trybie [conftest.py](./backend/tests/conftest.py):
 > **Zabezpieczenie:** `conftest.py` blokuje przypadkowe uruchomienie trybu zewnętrznego przeciwko hostom produkcyjnym (`localhost`, `127.0.0.1`, `backend`, `nginx`).
 
 ---
->>>>>>> 94126937543e0e6344b110bc20da7d3cece5b106
 
 ## 5. Endpointy REST API (przez `http://localhost:8080`)
 
