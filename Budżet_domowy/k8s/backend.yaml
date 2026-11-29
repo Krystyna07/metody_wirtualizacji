@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: budget-backend
 spec:
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app: budget-backend
@@ -11,6 +11,10 @@ spec:
     metadata:
       labels:
         app: budget-backend
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "8000"
     spec:
       containers:
         - name: backend

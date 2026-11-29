@@ -1,5 +1,6 @@
 import os
 import json
+import time
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, Header
 from fastapi.exceptions import RequestValidationError
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 import psycopg2
 from psycopg2.extras import RealDictCursor
 import redis
-from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
 app = FastAPI(
     title="Budżet domowy - backend API",
@@ -16,12 +17,47 @@ app = FastAPI(
     version="3.0.0"
 )
 
-REQUEST_COUNT = Counter('http_requests_total', 'Total HTTP Requests', ['method', 'endpoint'])
+# Metryki zapytań HTTP do backendu
+REQUEST_COUNT = Counter(
+    "http_requests_total",
+    "Łączna liczba zapytań HTTP do backendu",
+    ["method", "endpoint", "status_code", "instance"]
+)
+REQUEST_DURATION = Histogram(
+    "http_request_duration_seconds",
+    "Czas obsługi zapytań HTTP w sekundach",
+    ["method", "endpoint", "status_code", "instance"]
+)
+REQUESTS_IN_PROGRESS = Gauge(
+    "http_requests_in_progress",
+    "Liczba aktualnie przetwarzanych zapytań HTTP",
+    ["method", "endpoint", "instance"]
+)
+
+# Metryki biznesowe i cache Redis
+HIGH_VALUE_ALERTS = Counter(
+    "budget_high_value_alerts_total",
+    "Łączna liczba alertów dla wysokich transakcji (> 1000 PLN)",
+    ["source", "instance"]
+)
+CACHE_EVENTS = Counter(
+    "budget_cache_events_total",
+    "Zdarzenia pamięci podręcznej Redis dla podsumowania budżetu",
+    ["event", "instance"]
+)
+
 INSTANCE_ID = os.getenv("HOSTNAME", "unknown")
 
 REDIS_HOST = os.getenv("REDIS_HOST", "redis")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, decode_responses=True)
+
+
+def normalize_endpoint(request: Request) -> str:
+    route = request.scope.get("route")
+    if route is not None and getattr(route, "path", None):
+        return route.path
+    return request.url.path
 
 
 @app.exception_handler(RequestValidationError)
@@ -90,11 +126,37 @@ def record_history(cur, transaction_id: int, action: str, changed_by: str, detai
 
 @app.middleware("http")
 async def prometheus_middleware(request: Request, call_next):
-    REQUEST_COUNT.labels(method=request.method, endpoint=request.url.path).inc()
-    print(f"[{INSTANCE_ID}] {request.method} {request.url.path}", flush=True)
-    response = await call_next(request)
-    response.headers["X-Backend-Instance"] = INSTANCE_ID
-    return response
+    endpoint = normalize_endpoint(request)
+    method = request.method
+    start_time = time.perf_counter()
+    REQUESTS_IN_PROGRESS.labels(method=method, endpoint=endpoint, instance=INSTANCE_ID).inc()
+    print(f"[{INSTANCE_ID}] {method} {request.url.path}", flush=True)
+
+    status_code = "500"
+    try:
+        response = await call_next(request)
+        status_code = str(response.status_code)
+        response.headers["X-Backend-Instance"] = INSTANCE_ID
+        return response
+    except Exception:
+        status_code = "500"
+        raise
+    finally:
+        duration = time.perf_counter() - start_time
+        REQUESTS_IN_PROGRESS.labels(method=method, endpoint=endpoint, instance=INSTANCE_ID).dec()
+        if endpoint != "/metrics":
+            REQUEST_COUNT.labels(
+                method=method,
+                endpoint=endpoint,
+                status_code=status_code,
+                instance=INSTANCE_ID
+            ).inc()
+            REQUEST_DURATION.labels(
+                method=method,
+                endpoint=endpoint,
+                status_code=status_code,
+                instance=INSTANCE_ID
+            ).observe(duration)
 
 
 @app.get("/metrics")
@@ -107,6 +169,7 @@ def read_root():
     return {
         "projekt": "Budżet domowy",
         "status": "API działa poprawnie (KM3 - historia zmian aktywna)",
+        "instancja": INSTANCE_ID,
         "docs_url": "/docs"
     }
 
@@ -120,7 +183,7 @@ def healthcheck():
         cur.close()
         conn.close()
         r.ping()
-        return {"status": "healthy", "database": "connected", "redis": "connected"}
+        return {"status": "healthy", "database": "connected", "redis": "connected", "instance": INSTANCE_ID}
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Błąd połączenia z usługami: {str(e)}")
 
@@ -162,8 +225,10 @@ def get_categories():
 def get_budget_summary():
     cached_summary = r.get("budget_summary_cache")
     if cached_summary:
+        CACHE_EVENTS.labels(event="hit", instance=INSTANCE_ID).inc()
         return json.loads(cached_summary)
 
+    CACHE_EVENTS.labels(event="miss", instance=INSTANCE_ID).inc()
     try:
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -318,12 +383,14 @@ def create_transaction(payload: TransactionCreate, x_user: Optional[str] = Heade
         cur.execute("""
             INSERT INTO alerts (message, amount) VALUES (%s, %s);
         """, (f"Wykryto wysoką transakcję: {clean_title}", payload.amount))
+        HIGH_VALUE_ALERTS.labels(source="create", instance=INSTANCE_ID).inc()
 
     conn.commit()
     cur.close()
     conn.close()
 
     r.delete("budget_summary_cache")
+    CACHE_EVENTS.labels(event="invalidate", instance=INSTANCE_ID).inc()
     return new_row
 
 
@@ -384,12 +451,14 @@ def update_transaction_put(
         cur.execute("""
             INSERT INTO alerts (message, amount) VALUES (%s, %s);
         """, (f"Wykryto wysoką transakcję po edycji: {clean_title}", payload.amount))
+        HIGH_VALUE_ALERTS.labels(source="update", instance=INSTANCE_ID).inc()
 
     conn.commit()
     cur.close()
     conn.close()
 
     r.delete("budget_summary_cache")
+    CACHE_EVENTS.labels(event="invalidate", instance=INSTANCE_ID).inc()
     return updated_row
 
 
@@ -456,6 +525,7 @@ def update_transaction_patch(
     conn.close()
 
     r.delete("budget_summary_cache")
+    CACHE_EVENTS.labels(event="invalidate", instance=INSTANCE_ID).inc()
     return updated_row
 
 
@@ -494,6 +564,7 @@ def delete_transaction(transaction_id: int, x_user: Optional[str] = Header(defau
     conn.close()
 
     r.delete("budget_summary_cache")
+    CACHE_EVENTS.labels(event="invalidate", instance=INSTANCE_ID).inc()
     return {"status": "deleted", "id": transaction_id}
 
 

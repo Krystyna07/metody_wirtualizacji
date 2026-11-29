@@ -30,8 +30,7 @@ docker compose ps
 
 3. Prometheus + Grafana: `/metrics` na backendzie, scrape, dashboard z min. 2 panelami
     http://localhost:9090
-    http_requests_total
-
+    ]
     http://localhost:3001
         http://prometheus:9090
         http_requests_total
