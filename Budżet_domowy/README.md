@@ -121,14 +121,7 @@ W tym trybie [conftest.py](./backend/tests/conftest.py):
 - tworzy tymczasową bazę `budget_test_<losowe_id>` inicjalizowaną schematem z `init.sql` i **automatycznie ją usuwa** (`DROP DATABASE ... WITH (FORCE)`) po zakończeniu testów,
 - używa wbudowanego `FakeRedis` w pamięci procesu zamiast produkcyjnego Redisa.
 
-<<<<<<< HEAD
-3. Prometheus + Grafana: `/metrics` na backendzie, scrape, dashboard z min. 2 panelami
-    http://localhost:9090
-    ]
-    http://localhost:3001
-        http://prometheus:9090
-        http_requests_total
-=======
+
 > **Zabezpieczenie:** `conftest.py` blokuje przypadkowe uruchomienie trybu zewnętrznego przeciwko hostom produkcyjnym (`localhost`, `127.0.0.1`, `backend`, `nginx`).
 
 ---
